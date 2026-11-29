@@ -1,0 +1,6 @@
+{
+  "name": "VoltHub Eletrônicos",
+  "description": "Loja virtual premium de eletrônicos, smartphones e acessórios com pedidos via WhatsApp e painel administrativo completo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
