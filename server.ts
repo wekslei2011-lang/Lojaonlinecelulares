@@ -248,12 +248,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '8mb' }));
 
-  // Configuração pública para o frontend conectar ao Supabase Auth (sem expor Service Role Key)
-  app.get('/api/public-config', async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-
+  async function getPublicConfigPayload() {
     let schemaReady = false;
     if (supabaseAdmin) {
       try {
@@ -264,13 +259,32 @@ async function startServer() {
       }
     }
 
-    res.json({
+    return {
       supabaseUrl: SUPABASE_URL,
       supabaseAnonKey: SUPABASE_ANON_KEY,
       backendConfigured: Boolean(supabaseAdmin),
+      hasUrl: Boolean(SUPABASE_URL),
+      hasAnonKey: Boolean(SUPABASE_ANON_KEY),
+      hasServiceRoleKey: Boolean(SUPABASE_SERVICE_ROLE_KEY),
       schemaReady,
       allowedAdminEmail: ALLOWED_ADMIN_EMAIL,
-    });
+    };
+  }
+
+  function injectPublicConfigIntoHtml(html: string, payload: Record<string, unknown>) {
+    const serialized = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const scriptTag = `<script>window.__VOLTHUB_PUBLIC_CONFIG__=${serialized};</script>`;
+    return html.includes('</head>') ? html.replace('</head>', `${scriptTag}</head>`) : `${scriptTag}${html}`;
+  }
+
+  // Configuração pública para o frontend conectar ao Supabase Auth (sem expor Service Role Key)
+  app.get('/api/public-config', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    const payload = await getPublicConfigPayload();
+    res.json(payload);
   });
 
   app.get('/api/health', async (_req, res) => {
@@ -966,9 +980,18 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
   if (isProd) {
     const distPath = path.join(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', async (_req, res) => {
+      try {
+        const template = fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+        const payload = await getPublicConfigPayload();
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+        res.status(200).type('html').send(injectPublicConfigIntoHtml(template, payload));
+      } catch {
+        res.sendFile(path.join(distPath, 'index.html'));
+      }
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
@@ -976,6 +999,36 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.use(async (req, res, next) => {
+      const accept = String(req.headers.accept || '');
+      const isHtmlRoute =
+        req.method === 'GET' &&
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/@') &&
+        !req.path.startsWith('/src/') &&
+        !req.path.startsWith('/node_modules/') &&
+        !path.extname(req.path) &&
+        accept.includes('text/html');
+
+      if (!isHtmlRoute) {
+        return next();
+      }
+
+      try {
+        const rawHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const payload = await getPublicConfigPayload();
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+        return res.status(200).type('html').send(injectPublicConfigIntoHtml(transformed, payload));
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        return next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   }
 

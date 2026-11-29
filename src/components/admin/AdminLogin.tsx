@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Database, Loader2, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
-import { getPublicConfig, getSupabaseBrowserClient } from '../../lib/supabase';
+import {
+  getBootstrappedPublicConfig,
+  getPublicConfig,
+  getSupabaseBrowserClient,
+  type PublicSupabaseConfig,
+} from '../../lib/supabase';
 
 interface AdminLoginProps {
   onBackToStore: () => void;
@@ -11,11 +16,7 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
   const [checking, setChecking] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [configState, setConfigState] = useState<{
-    configured: boolean;
-    schemaReady: boolean;
-    allowedAdminEmail: string;
-  }>({ configured: false, schemaReady: false, allowedAdminEmail: 'wekslei8@gmail.com' });
+  const [configState, setConfigState] = useState<PublicSupabaseConfig>(() => getBootstrappedPublicConfig());
 
   const verifyServerSession = useCallback(
     async (accessToken: string) => {
@@ -39,11 +40,7 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
       setErrorMsg('');
       try {
         const cfg = await getPublicConfig(forceRefresh);
-        setConfigState({
-          configured: cfg.configured,
-          schemaReady: cfg.schemaReady,
-          allowedAdminEmail: cfg.allowedAdminEmail,
-        });
+        setConfigState(cfg);
 
         const hasAuthCallback =
           window.location.hash.includes('access_token=') || window.location.search.includes('code=');
@@ -136,7 +133,7 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
     try {
       const supabase = await getSupabaseBrowserClient();
       if (!supabase) {
-        setErrorMsg('Variáveis do Supabase ainda não foram carregadas. Clique em "Verificar Novamente".');
+        setErrorMsg('Variáveis do Supabase ainda não foram carregadas. Clique em "Verificar Conexão Novamente".');
         setSigningIn(false);
         return;
       }
@@ -223,11 +220,17 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
                 <span>Configuração do Supabase pendente nos Secrets</span>
               </div>
               <p className="leading-relaxed">
-                Configure as variáveis <code className="bg-amber-100 px-1 rounded">SUPABASE_URL</code>,{' '}
-                <code className="bg-amber-100 px-1 rounded">SUPABASE_SERVICE_ROLE_KEY</code>,{' '}
-                <code className="bg-amber-100 px-1 rounded">VITE_SUPABASE_URL</code> e{' '}
-                <code className="bg-amber-100 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> nos Secrets do AI Studio.
+                Verifique as variáveis{' '}
+                <code translate="no" className="bg-amber-100 px-1 rounded">SUPABASE_URL</code>,{' '}
+                <code translate="no" className="bg-amber-100 px-1 rounded">SUPABASE_SERVICE_ROLE_KEY</code>,{' '}
+                <code translate="no" className="bg-amber-100 px-1 rounded">VITE_SUPABASE_URL</code> e{' '}
+                <code translate="no" className="bg-amber-100 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> nos Secrets do AI Studio.
               </p>
+              <ul className="space-y-1 text-[11px] bg-amber-100/60 rounded-lg p-2.5">
+                <li>• URL do Supabase: {configState.hasUrl ? 'OK' : 'Pendente'}</li>
+                <li>• Chave Pública (Anon Key): {configState.hasAnonKey ? 'OK' : 'Pendente'}</li>
+                <li>• Chave de Serviço (Service Role): {configState.hasServiceRoleKey ? 'OK' : 'Pendente'}</li>
+              </ul>
               <button
                 type="button"
                 onClick={() => loadConfigAndSession(true)}
