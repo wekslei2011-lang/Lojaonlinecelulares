@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'wekslei8@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'description', 'image_url', 'icon_name',
+          'accent_bg', 'display_order', 'is_active', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'description', 'image_url', 'icon_name',
+          'accent_bg', 'display_order', 'is_active', 'created_at', 'updated_at'
+        ])
+        && data.id == categoryId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100
+        && isOptionalString(data.description, 500)
+        && isOptionalString(data.image_url, 400000)
+        && isOptionalString(data.icon_name, 40)
+        && isOptionalString(data.accent_bg, 20)
+        && data.display_order is number && data.display_order >= 0
+        && data.is_active is bool
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'brand', 'category_id', 'category_name',
+          'short_description', 'description', 'specs', 'images',
+          'original_price', 'promo_price', 'stock_quantity', 'in_stock',
+          'color_variations', 'model_variations', 'is_featured', 'is_published',
+          'promo_badge', 'whatsapp_custom_number', 'whatsapp_custom_message',
+          'display_order', 'views_count', 'whatsapp_clicks_count',
+          'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'brand', 'category_id', 'category_name',
+          'short_description', 'description', 'specs', 'images',
+          'original_price', 'promo_price', 'stock_quantity', 'in_stock',
+          'color_variations', 'model_variations', 'is_featured', 'is_published',
+          'promo_badge', 'whatsapp_custom_number', 'whatsapp_custom_message',
+          'display_order', 'views_count', 'whatsapp_clicks_count',
+          'created_at', 'updated_at'
+        ])
+        && data.id == productId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 200
+        && isOptionalString(data.brand, 80)
+        && (data.category_id == null || isOptionalString(data.category_id, 128))
+        && isOptionalString(data.category_name, 80)
+        && isOptionalString(data.short_description, 300)
+        && isOptionalString(data.description, 8000)
+        && data.specs is list && data.specs.size() <= 25 && (data.specs.size() == 0 || data.specs[0] is map)
+        && data.images is list && data.images.size() <= 10 && (data.images.size() == 0 || data.images[0] is string)
+        && data.original_price is number && data.original_price >= 0
+        && (data.promo_price == null || (data.promo_price is number && data.promo_price >= 0))
+        && data.stock_quantity is number && data.stock_quantity >= 0
+        && data.in_stock is bool
+        && data.color_variations is list && data.color_variations.size() <= 15 && (data.color_variations.size() == 0 || data.color_variations[0] is map)
+        && data.model_variations is list && data.model_variations.size() <= 15 && (data.model_variations.size() == 0 || data.model_variations[0] is string)
+        && data.is_featured is bool
+        && data.is_published is bool
+        && isOptionalString(data.promo_badge, 40)
+        && isOptionalString(data.whatsapp_custom_number, 20)
+        && isOptionalString(data.whatsapp_custom_message, 800)
+        && data.display_order is number && data.display_order >= 0
+        && data.views_count is number && data.views_count >= 0
+        && data.whatsapp_clicks_count is number && data.whatsapp_clicks_count >= 0
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidBanner(data, bannerId) {
+      return data.keys().hasAll([
+          'id', 'kicker', 'title', 'highlight_text', 'subtitle', 'cta_text',
+          'cta_link', 'secondary_cta_text', 'secondary_cta_link', 'discount_badge',
+          'desktop_image_url', 'mobile_image_url', 'background_color', 'text_color',
+          'button_color', 'text_position', 'display_order', 'is_active',
+          'placement', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kicker', 'title', 'highlight_text', 'subtitle', 'cta_text',
+          'cta_link', 'secondary_cta_text', 'secondary_cta_link', 'discount_badge',
+          'desktop_image_url', 'mobile_image_url', 'background_color', 'text_color',
+          'button_color', 'text_position', 'display_order', 'is_active',
+          'placement', 'created_at', 'updated_at'
+        ])
+        && data.id == bannerId
+        && isOptionalString(data.kicker, 80)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptionalString(data.highlight_text, 140)
+        && isOptionalString(data.subtitle, 400)
+        && isOptionalString(data.cta_text, 60)
+        && isOptionalString(data.cta_link, 300)
+        && isOptionalString(data.secondary_cta_text, 60)
+        && isOptionalString(data.secondary_cta_link, 300)
+        && isOptionalString(data.discount_badge, 40)
+        && isOptionalString(data.desktop_image_url, 400000)
+        && isOptionalString(data.mobile_image_url, 400000)
+        && isOptionalString(data.background_color, 20)
+        && isOptionalString(data.text_color, 20)
+        && isOptionalString(data.button_color, 20)
+        && data.text_position in ['left', 'center', 'right']
+        && data.display_order is number && data.display_order >= 0
+        && data.is_active is bool
+        && data.placement in ['hero', 'mid_promo']
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidPublicReviewCreate(data, reviewId) {
+      return data.keys().hasAll([
+          'id', 'product_id', 'customer_name', 'rating', 'comment',
+          'status', 'admin_reply', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'product_id', 'customer_name', 'rating', 'comment',
+          'status', 'admin_reply', 'created_at', 'updated_at'
+        ])
+        && data.id == reviewId
+        && isValidId(data.product_id)
+        && exists(/databases/$(database)/documents/products/$(data.product_id))
+        && data.customer_name is string && data.customer_name.size() >= 2 && data.customer_name.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 1000
+        && data.status == 'pending'
+        && data.admin_reply == ''
+        && data.created_at == request.time
+        && data.updated_at == request.time;
+    }
+
+    function isValidReviewAdmin(data, reviewId) {
+      return data.keys().hasAll([
+          'id', 'product_id', 'customer_name', 'rating', 'comment',
+          'status', 'admin_reply', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'product_id', 'customer_name', 'rating', 'comment',
+          'status', 'admin_reply', 'created_at', 'updated_at'
+        ])
+        && data.id == reviewId
+        && isValidId(data.product_id)
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptionalString(data.admin_reply, 1000)
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidStoreSetting(data, settingId) {
+      return data.keys().hasAll(['id', 'data', 'updated_at'])
+        && data.keys().hasOnly(['id', 'data', 'updated_at'])
+        && data.id == settingId
+        && data.data is map
+        && data.updated_at == request.time;
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['event_type', 'product_id', 'source', 'created_at'])
+        && data.keys().hasOnly(['event_type', 'product_id', 'source', 'created_at'])
+        && data.event_type in ['product_view', 'whatsapp_click', 'page_view']
+        && (data.product_id == null || isOptionalString(data.product_id, 128))
+        && isOptionalString(data.source, 64)
+        && data.created_at == request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['admin_email', 'action', 'entity_type', 'entity_id', 'details', 'created_at'])
+        && data.keys().hasOnly(['admin_email', 'action', 'entity_type', 'entity_id', 'details', 'created_at'])
+        && data.admin_email == request.auth.token.email
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 60
+        && data.entity_type is string && data.entity_type.size() >= 1 && data.entity_type.size() <= 60
+        && isOptionalString(data.entity_id, 128)
+        && data.details is map
+        && data.created_at == request.time;
+    }
+
+    // --- Collections ---
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().is_active == true || isAdmin());
+      allow list: if existing().is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming(), categoryId)
+        && incoming().created_at == request.time && incoming().updated_at == request.time;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming(), categoryId)
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'image_url', 'icon_name',
+          'accent_bg', 'display_order', 'is_active', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().is_published == true || isAdmin());
+      allow list: if existing().is_published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming(), productId)
+        && incoming().created_at == request.time && incoming().updated_at == request.time;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming(), productId)
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'brand', 'category_id', 'category_name',
+          'short_description', 'description', 'specs', 'images',
+          'original_price', 'promo_price', 'stock_quantity', 'in_stock',
+          'color_variations', 'model_variations', 'is_featured', 'is_published',
+          'promo_badge', 'whatsapp_custom_number', 'whatsapp_custom_message',
+          'display_order', 'views_count', 'whatsapp_clicks_count', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().is_active == true || isAdmin());
+      allow list: if existing().is_active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(bannerId) && isValidBanner(incoming(), bannerId)
+        && incoming().created_at == request.time && incoming().updated_at == request.time;
+      allow update: if isAdmin() && isValidId(bannerId) && isValidBanner(incoming(), bannerId)
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kicker', 'title', 'highlight_text', 'subtitle', 'cta_text',
+          'cta_link', 'secondary_cta_text', 'secondary_cta_link', 'discount_badge',
+          'desktop_image_url', 'mobile_image_url', 'background_color', 'text_color',
+          'button_color', 'text_position', 'display_order', 'is_active',
+          'placement', 'updated_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'approved' || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(reviewId) && (
+        (isAdmin() && isValidReviewAdmin(incoming(), reviewId) && incoming().created_at == request.time && incoming().updated_at == request.time) ||
+        isValidPublicReviewCreate(incoming(), reviewId)
+      );
+      allow update: if isAdmin() && isValidId(reviewId) && isValidReviewAdmin(incoming(), reviewId)
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'admin_reply', 'updated_at']);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    match /store_settings/{settingId} {
+      allow get: if isValidId(settingId) && (
+        settingId in ['published_visual', 'whatsapp', 'general'] || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId in ['published_visual', 'draft_visual', 'visual_history', 'whatsapp', 'general']
+        && isValidStoreSetting(incoming(), settingId);
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId in ['published_visual', 'draft_visual', 'visual_history', 'whatsapp', 'general']
+        && isValidStoreSetting(incoming(), settingId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['data', 'updated_at']);
+      allow delete: if false;
+    }
+
+    match /analytics_events/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidAnalyticsEvent(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

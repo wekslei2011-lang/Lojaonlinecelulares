@@ -16,6 +16,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { ALLOWED_ADMIN_EMAIL, auth } from '../../lib/firebase';
+import { publishVisualAdmin, saveDraftVisualAdmin } from '../../lib/firestoreStore';
 import type { SectionConfig, VisualHistoryEntry, VisualSettings } from '../../types/store';
 import { Footer } from '../store/Footer';
 import { Header } from '../store/Header';
@@ -85,17 +87,9 @@ export function AdminVisualEditor({
   const handleSaveDraft = async (label = 'Rascunho manual') => {
     setSavingDraft(true);
     try {
-      const res = await fetch('/api/admin/visual-settings/draft', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ draftVisual: localVisual, label }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar rascunho.');
-      toast('Rascunho salvo no Supabase!', 'success');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveDraftVisualAdmin(adminEmail, localVisual, label);
+      toast('Rascunho salvo com sucesso!', 'success');
       await onRefresh();
     } catch (err: any) {
       toast(err.message, 'error');
@@ -107,16 +101,8 @@ export function AdminVisualEditor({
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      const res = await fetch('/api/admin/visual-settings/publish', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ visualSettings: localVisual }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao publicar alterações.');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await publishVisualAdmin(adminEmail, localVisual);
       toast('Alterações publicadas na loja ao vivo!', 'success');
       await Promise.all([onRefresh(), reloadStore()]);
     } catch (err: any) {

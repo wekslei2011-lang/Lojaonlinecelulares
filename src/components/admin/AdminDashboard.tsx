@@ -19,6 +19,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatBRL, getEffectivePrice } from '../../lib/format';
+import { fetchAdminAnalytics } from '../../lib/firestoreStore';
 import type { AnalyticsSummary, AuditLog } from '../../types/store';
 
 export function AdminDashboard({
@@ -39,11 +40,7 @@ export function AdminDashboard({
       setLoading(true);
       setError('');
       try {
-        const res = await fetch(`/api/admin/analytics?period=${period}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Falha ao carregar métricas');
+        const data = await fetchAdminAnalytics(period);
         if (active) setAnalytics(data);
       } catch (err: any) {
         if (active) setError(err.message || 'Erro ao carregar analytics');
@@ -73,7 +70,7 @@ export function AdminDashboard({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display font-bold text-2xl text-slate-950">Dashboard de Desempenho</h2>
-          <p className="text-sm text-slate-500">Métricas em tempo real direto do banco Supabase.</p>
+          <p className="text-sm text-slate-500">Métricas em tempo real sincronizadas no banco de dados.</p>
         </div>
 
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 self-start">
@@ -107,7 +104,7 @@ export function AdminDashboard({
       {loading ? (
         <div className="py-16 flex items-center justify-center gap-2 text-slate-500 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-          <span>Carregando métricas do Supabase...</span>
+          <span>Carregando métricas...</span>
         </div>
       ) : analytics ? (
         <>

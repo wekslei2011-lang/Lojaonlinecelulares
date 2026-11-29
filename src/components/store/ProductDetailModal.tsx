@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { calculateDiscountPercent, formatBRL, getEffectivePrice, sanitizeMediaUrl } from '../../lib/format';
+import { submitPublicReview } from '../../lib/firestoreStore';
 import { buildSingleProductWhatsAppUrl } from '../../lib/whatsapp';
 import { ProductCard } from './ProductCard';
 
@@ -105,28 +106,19 @@ export function ProductDetailModal() {
     }
     setSubmittingReview(true);
     try {
-      const res = await fetch('/api/reviews', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          product_id: product.id,
-          customer_name: reviewName.trim(),
-          rating: reviewRating,
-          comment: reviewComment.trim(),
-        }),
+      await submitPublicReview({
+        product_id: product.id,
+        customer_name: reviewName.trim(),
+        rating: reviewRating,
+        comment: reviewComment.trim(),
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        toast(err.error || 'Erro ao enviar avaliação.', 'error');
-      } else {
-        toast('Avaliação enviada! Ela será exibida após aprovação da loja.', 'success');
-        setReviewName('');
-        setReviewComment('');
-        setReviewRating(5);
-        await reloadStore();
-      }
+      toast('Avaliação enviada! Ela será exibida após aprovação da loja.', 'success');
+      setReviewName('');
+      setReviewComment('');
+      setReviewRating(5);
+      await reloadStore();
     } catch {
-      toast('Erro de conexão ao enviar avaliação.', 'error');
+      toast('Não foi possível enviar sua avaliação no momento.', 'error');
     } finally {
       setSubmittingReview(false);
     }

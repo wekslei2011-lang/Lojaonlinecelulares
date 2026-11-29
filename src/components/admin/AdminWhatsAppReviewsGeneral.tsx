@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import { Check, ExternalLink, Loader2, MessageCircle, Plus, Star, Trash2 } from 'lucide-react';
+import { ALLOWED_ADMIN_EMAIL, auth } from '../../lib/firebase';
+import {
+  deleteReviewAdmin,
+  moderateReviewAdmin,
+  saveGeneralSettingsAdmin,
+  saveWhatsAppSettingsAdmin,
+} from '../../lib/firestoreStore';
 import { buildWhatsAppUrl } from '../../lib/whatsapp';
 import type { GeneralSettings, Product, Review, WhatsAppSettings } from '../../types/store';
 import { MediaUploader } from './MediaUploader';
@@ -30,16 +37,8 @@ export function AdminWhatsApp({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/whatsapp-settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ whatsappSettings: form }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar WhatsApp.');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveWhatsAppSettingsAdmin(adminEmail, form);
       toast('Configurações de WhatsApp atualizadas em toda a loja!', 'success');
       await Promise.all([onRefresh(), onReloadStore()]);
     } catch (err: any) {
@@ -265,18 +264,8 @@ export function AdminReviews({
 
   const handleModerate = async (rev: Review, status: 'approved' | 'rejected') => {
     try {
-      const res = await fetch(`/api/admin/reviews/${rev.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          status,
-          admin_reply: replyMap[rev.id] ?? rev.admin_reply,
-        }),
-      });
-      if (!res.ok) throw new Error('Erro ao moderar avaliação');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await moderateReviewAdmin(adminEmail, rev.id, status, replyMap[rev.id] ?? rev.admin_reply ?? '');
       toast(`Avaliação ${status === 'approved' ? 'aprovada' : 'rejeitada'}!`, 'success');
       await Promise.all([onRefresh(), onReloadStore()]);
     } catch (err: any) {
@@ -286,11 +275,8 @@ export function AdminReviews({
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/reviews/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Erro ao excluir');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await deleteReviewAdmin(adminEmail, id);
       toast('Avaliação excluída.', 'success');
       await Promise.all([onRefresh(), onReloadStore()]);
     } catch (err: any) {
@@ -300,17 +286,11 @@ export function AdminReviews({
 
   const toggleReviewsEnabled = async () => {
     try {
-      const res = await fetch('/api/admin/general-settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          generalSettings: { ...generalSettings, reviews_enabled: !generalSettings.reviews_enabled },
-        }),
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveGeneralSettingsAdmin(adminEmail, {
+        ...generalSettings,
+        reviews_enabled: !generalSettings.reviews_enabled,
       });
-      if (!res.ok) throw new Error('Erro ao atualizar configuração');
       toast('Preferência de avaliações atualizada!', 'success');
       await Promise.all([onRefresh(), onReloadStore()]);
     } catch (err: any) {
@@ -461,17 +441,9 @@ export function AdminGeneral({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/general-settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ generalSettings: form }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar configurações');
-      toast('Configurações gerais salvas no Supabase!', 'success');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveGeneralSettingsAdmin(adminEmail, form);
+      toast('Configurações gerais salvas com sucesso!', 'success');
       await Promise.all([onRefresh(), onReloadStore()]);
     } catch (err: any) {
       toast(err.message, 'error');

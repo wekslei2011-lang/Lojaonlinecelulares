@@ -14,6 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { calculateDiscountPercent, formatBRL, getEffectivePrice, sanitizeMediaUrl, slugify } from '../../lib/format';
+import { ALLOWED_ADMIN_EMAIL, auth } from '../../lib/firebase';
+import {
+  deleteProductAdmin,
+  duplicateProductAdmin,
+  reorderProductsAdmin,
+  saveProductAdmin,
+} from '../../lib/firestoreStore';
 import type { Category, Product } from '../../types/store';
 import { MediaUploader } from './MediaUploader';
 
@@ -86,9 +93,7 @@ export function AdminProducts({
     setSaving(true);
     try {
       const isUpdate = Boolean(editing.id);
-      const url = isUpdate ? `/api/admin/products/${editing.id}` : '/api/admin/products';
-      const method = isUpdate ? 'PUT' : 'POST';
-
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
       const selectedCat = categories.find((c) => c.id === editing.category_id);
       const payload = {
         ...editing,
@@ -96,18 +101,9 @@ export function AdminProducts({
         category_name: selectedCat?.name || editing.category_name || 'Eletrônicos',
       };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar produto.');
+      await saveProductAdmin(adminEmail, payload, editing.id);
 
-      toast(isUpdate ? 'Produto atualizado no Supabase!' : 'Produto cadastrado no Supabase!', 'success');
+      toast(isUpdate ? 'Produto atualizado com sucesso!' : 'Produto cadastrado com sucesso!', 'success');
       setEditing(null);
       await onRefresh();
     } catch (err: any) {
@@ -119,18 +115,8 @@ export function AdminProducts({
 
   const handleQuickPatch = async (prod: Product, patch: Partial<Product>) => {
     try {
-      const res = await fetch(`/api/admin/products/${prod.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ ...prod, ...patch }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j.error || 'Erro ao atualizar');
-      }
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveProductAdmin(adminEmail, { ...prod, ...patch }, prod.id);
       toast('Alteração salva!', 'success');
       await onRefresh();
     } catch (err: any) {
@@ -138,13 +124,10 @@ export function AdminProducts({
     }
   };
 
-  const handleDuplicate = async (id: string) => {
+  const handleDuplicate = async (prod: Product) => {
     try {
-      const res = await fetch(`/api/admin/products/${id}/duplicate`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Falha ao duplicar produto');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await duplicateProductAdmin(adminEmail, prod);
       toast('Produto duplicado como rascunho oculto!', 'success');
       await onRefresh();
     } catch (err: any) {
@@ -154,11 +137,8 @@ export function AdminProducts({
 
   const handleDelete = async (prod: Product) => {
     try {
-      const res = await fetch(`/api/admin/products/${prod.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Falha ao excluir');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await deleteProductAdmin(adminEmail, prod.id);
       toast(`Produto "${prod.name}" excluído.`, 'success');
       await onRefresh();
     } catch (err: any) {
@@ -174,15 +154,8 @@ export function AdminProducts({
     copy.splice(targetIdx, 0, moved);
     const items = copy.map((p, idx) => ({ id: p.id, display_order: idx + 1 }));
     try {
-      const res = await fetch('/api/admin/products/reorder', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ items }),
-      });
-      if (!res.ok) throw new Error('Erro ao reordenar');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await reorderProductsAdmin(adminEmail, items);
       await onRefresh();
     } catch (err: any) {
       toast(err.message, 'error');
@@ -334,7 +307,7 @@ export function AdminProducts({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDuplicate(prod.id)}
+                          onClick={() => handleDuplicate(prod)}
                           className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
                           title="Duplicar"
                         >

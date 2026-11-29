@@ -1,11 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Database, Loader2, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
-import {
-  getBootstrappedPublicConfig,
-  getPublicConfig,
-  getSupabaseBrowserClient,
-  type PublicSupabaseConfig,
-} from '../../lib/supabase';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { ArrowLeft, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { ALLOWED_ADMIN_EMAIL, auth, googleAuthProvider } from '../../lib/firebase';
 
 interface AdminLoginProps {
   onBackToStore: () => void;
@@ -16,166 +12,71 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
   const [checking, setChecking] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [configState, setConfigState] = useState<PublicSupabaseConfig>(() => getBootstrappedPublicConfig());
 
-  const verifyServerSession = useCallback(
-    async (accessToken: string) => {
+  const verifyAdminUser = useCallback(
+    async (user: User) => {
+      const email = String(user.email || '').trim().toLowerCase();
+      if (email !== ALLOWED_ADMIN_EMAIL || !user.emailVerified) {
+        await signOut(auth);
+        throw new Error(
+          `Acesso negado para ${user.email || 'esta conta'}. Apenas o Gmail autorizado (${ALLOWED_ADMIN_EMAIL}) pode acessar o painel.`
+        );
+      }
+
+      const idToken = await user.getIdToken();
       const res = await fetch('/api/admin/me', {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: `Bearer ${idToken}` },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const supabase = await getSupabaseBrowserClient();
-        await supabase?.auth.signOut();
+        await signOut(auth);
         throw new Error(data.error || 'Acesso negado pelo servidor.');
       }
-      onAuthenticated(accessToken, data.email, data.name);
+
+      onAuthenticated(idToken, data.email || user.email || ALLOWED_ADMIN_EMAIL, data.name || user.displayName || 'Administrador');
     },
     [onAuthenticated]
   );
 
-  const loadConfigAndSession = useCallback(
-    async (forceRefresh = false) => {
-      setChecking(true);
-      setErrorMsg('');
-      try {
-        const cfg = await getPublicConfig(forceRefresh);
-        setConfigState(cfg);
-
-        const hasAuthCallback =
-          window.location.hash.includes('access_token=') || window.location.search.includes('code=');
-        const supabase = await getSupabaseBrowserClient();
-
-        if (!supabase) {
-          setChecking(false);
-          return;
-        }
-
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData.session?.access_token) {
-          if (hasAuthCallback && window.opener && !window.opener.closed) {
-            window.opener.postMessage(
-              { type: 'SUPABASE_OAUTH_SUCCESS', access_token: sessionData.session.access_token },
-              window.location.origin
-            );
-            window.close();
-            return;
-          }
-          await verifyServerSession(sessionData.session.access_token);
-          return;
-        }
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Erro ao verificar sessão.');
-      } finally {
-        setChecking(false);
-      }
-    },
-    [verifyServerSession]
-  );
-
   useEffect(() => {
     let active = true;
-    let unsubscribeAuth: (() => void) | null = null;
-
-    loadConfigAndSession(true).then(async () => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
-      const supabase = await getSupabaseBrowserClient();
-      if (!supabase || !active) return;
-
-      const { data: authSub } = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (!active) return;
-        if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.access_token) {
-          if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(
-              { type: 'SUPABASE_OAUTH_SUCCESS', access_token: session.access_token },
-              window.location.origin
-            );
-            window.close();
-            return;
-          }
-          try {
-            await verifyServerSession(session.access_token);
-          } catch (err: any) {
-            setErrorMsg(err.message || 'Conta não autorizada.');
-          }
-        }
-      });
-      unsubscribeAuth = () => authSub.subscription.unsubscribe();
-    });
-
-    const onPopupMessage = async (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type === 'SUPABASE_OAUTH_SUCCESS' && event.data?.access_token) {
-        setSigningIn(true);
-        setErrorMsg('');
-        try {
-          await verifyServerSession(event.data.access_token);
-        } catch (err: any) {
+      if (!user) {
+        setChecking(false);
+        return;
+      }
+      try {
+        await verifyAdminUser(user);
+      } catch (err: any) {
+        if (active) {
           setErrorMsg(err.message || 'Conta Google não autorizada.');
-        } finally {
-          setSigningIn(false);
+          setChecking(false);
         }
       }
-    };
-
-    window.addEventListener('message', onPopupMessage);
+    });
 
     return () => {
       active = false;
-      unsubscribeAuth?.();
-      window.removeEventListener('message', onPopupMessage);
+      unsubscribe();
     };
-  }, [loadConfigAndSession, verifyServerSession]);
+  }, [verifyAdminUser]);
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
     setSigningIn(true);
     try {
-      const supabase = await getSupabaseBrowserClient();
-      if (!supabase) {
-        setErrorMsg('Variáveis do Supabase ainda não foram carregadas. Clique em "Verificar Conexão Novamente".');
-        setSigningIn(false);
-        return;
-      }
-
-      const redirectUrl = `${window.location.origin}/admin`;
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: redirectUrl,
-          skipBrowserRedirect: true,
-          queryParams: {
-            prompt: 'select_account',
-          },
-        },
-      });
-
-      if (error || !data?.url) {
-        throw new Error(error?.message || 'Não foi possível iniciar o login com Google no Supabase.');
-      }
-
-      const popup = window.open(data.url, 'volthub_google_oauth', 'width=520,height=640,scrollbars=yes');
-      if (!popup) {
-        window.location.href = data.url;
-        return;
-      }
-
-      const timer = setInterval(async () => {
-        if (popup.closed) {
-          clearInterval(timer);
-          const { data: sessionRes } = await supabase.auth.getSession();
-          if (sessionRes.session?.access_token) {
-            try {
-              await verifyServerSession(sessionRes.session.access_token);
-            } catch (err: any) {
-              setErrorMsg(err.message || 'Conta Google não autorizada.');
-            }
-          }
-          setSigningIn(false);
-        }
-      }, 600);
+      const result = await signInWithPopup(auth, googleAuthProvider);
+      await verifyAdminUser(result.user);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao autenticar com o Google.');
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setErrorMsg('Login cancelado antes da conclusão.');
+      } else if (err?.code === 'auth/popup-blocked') {
+        setErrorMsg('O navegador bloqueou o pop-up do Google. Permita pop-ups para este site e tente novamente.');
+      } else {
+        setErrorMsg(err?.message || 'Erro ao autenticar com o Google.');
+      }
+    } finally {
       setSigningIn(false);
     }
   };
@@ -208,52 +109,10 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
             <div>
               <p className="font-semibold">Proteção por Conta Google Autorizada</p>
               <p className="text-blue-700 mt-0.5">
-                Somente o Gmail <strong>{configState.allowedAdminEmail}</strong> possui permissão validada no servidor.
+                Somente o Gmail <strong>{ALLOWED_ADMIN_EMAIL}</strong> possui permissão validada no servidor.
               </p>
             </div>
           </div>
-
-          {!checking && !configState.configured && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3 text-xs text-amber-900">
-              <div className="flex items-center gap-2 font-bold">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Configuração do Supabase pendente nos Secrets</span>
-              </div>
-              <p className="leading-relaxed">
-                Verifique as variáveis{' '}
-                <code translate="no" className="bg-amber-100 px-1 rounded">SUPABASE_URL</code>,{' '}
-                <code translate="no" className="bg-amber-100 px-1 rounded">SUPABASE_SERVICE_ROLE_KEY</code>,{' '}
-                <code translate="no" className="bg-amber-100 px-1 rounded">VITE_SUPABASE_URL</code> e{' '}
-                <code translate="no" className="bg-amber-100 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> nos Secrets do AI Studio.
-              </p>
-              <ul className="space-y-1 text-[11px] bg-amber-100/60 rounded-lg p-2.5">
-                <li>• URL do Supabase: {configState.hasUrl ? 'OK' : 'Pendente'}</li>
-                <li>• Chave Pública (Anon Key): {configState.hasAnonKey ? 'OK' : 'Pendente'}</li>
-                <li>• Chave de Serviço (Service Role): {configState.hasServiceRoleKey ? 'OK' : 'Pendente'}</li>
-              </ul>
-              <button
-                type="button"
-                onClick={() => loadConfigAndSession(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Verificar Conexão Novamente</span>
-              </button>
-            </div>
-          )}
-
-          {!checking && configState.configured && !configState.schemaReady && (
-            <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-2 text-xs text-blue-900">
-              <div className="flex items-center gap-2 font-bold">
-                <Database className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>Supabase conectado! Falta criar as tabelas</span>
-              </div>
-              <p className="leading-relaxed">
-                Execute o conteúdo do arquivo <code className="bg-blue-100 px-1 rounded">supabase/schema.sql</code> no
-                SQL Editor do Supabase para liberar o banco de dados do painel.
-              </p>
-            </div>
-          )}
 
           {errorMsg && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
@@ -269,7 +128,7 @@ export function AdminLogin({ onBackToStore, onAuthenticated }: AdminLoginProps) 
           ) : (
             <button
               type="button"
-              disabled={signingIn || !configState.configured}
+              disabled={signingIn}
               onClick={handleGoogleSignIn}
               className="w-full inline-flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl bg-slate-950 hover:bg-slate-900 text-white font-semibold text-sm shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >

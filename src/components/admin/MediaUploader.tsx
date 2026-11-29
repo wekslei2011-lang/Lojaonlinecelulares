@@ -12,11 +12,49 @@ interface MediaUploaderProps {
   placeholder?: string;
 }
 
+async function compressImageToDataUrl(file: File, maxDimension = 960, quality = 0.8): Promise<string> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
+    reader.readAsDataURL(file);
+  });
+
+  if (file.type === 'image/gif' && rawDataUrl.length <= 240000) {
+    return rawDataUrl;
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      const outputType = file.type === 'image/png' ? 'image/webp' : 'image/jpeg';
+      let compressed = canvas.toDataURL(outputType, quality);
+      if (compressed.length > 260000) {
+        compressed = canvas.toDataURL('image/jpeg', 0.65);
+      }
+      resolve(compressed);
+    };
+    img.onerror = () => reject(new Error('Não foi possível processar a imagem selecionada.'));
+    img.src = rawDataUrl;
+  });
+}
+
 export function MediaUploader({
   label,
   value,
   onChange,
-  accessToken,
   onError,
   onSuccess,
   placeholder = 'https://... ou faça upload abaixo',
@@ -27,38 +65,22 @@ export function MediaUploader({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      onError('A imagem deve ter no máximo 4MB.');
+    if (file.size > 5 * 1024 * 1024) {
+      onError('A imagem deve ter no máximo 5MB.');
       return;
     }
 
     setUploading(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
-        reader.readAsDataURL(file);
-      });
-
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ dataUrl, fileName: file.name }),
-      });
-
-      const json = await res.json();
-      if (!res.ok) {
-        onError(json.error || 'Erro ao enviar imagem para o Storage do Supabase.');
-      } else {
-        onChange(json.url);
-        onSuccess?.('Imagem enviada para o Supabase Storage!');
+      const compressedUrl = await compressImageToDataUrl(file);
+      if (compressedUrl.length > 350000) {
+        onError('A imagem ficou muito pesada. Use uma imagem menor ou informe um link HTTPS.');
+        return;
       }
-    } catch {
-      onError('Erro de rede ao enviar imagem.');
+      onChange(compressedUrl);
+      onSuccess?.('Imagem carregada e otimizada com sucesso!');
+    } catch (err: any) {
+      onError(err?.message || 'Erro ao processar imagem.');
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -81,7 +103,7 @@ export function MediaUploader({
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon"
+          accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={handleFileChange}
           className="hidden"
         />
@@ -92,7 +114,7 @@ export function MediaUploader({
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0 disabled:opacity-50"
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-          <span>{uploading ? 'Enviando...' : 'Upload'}</span>
+          <span>{uploading ? 'Processando...' : 'Upload'}</span>
         </button>
         {value && (
           <button

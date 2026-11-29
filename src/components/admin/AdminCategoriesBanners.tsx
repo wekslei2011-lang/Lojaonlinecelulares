@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { Edit3, Eye, EyeOff, Loader2, Monitor, Plus, Smartphone, Trash2, X } from 'lucide-react';
 import { sanitizeMediaUrl, slugify } from '../../lib/format';
+import { ALLOWED_ADMIN_EMAIL, auth } from '../../lib/firebase';
+import {
+  deleteBannerAdmin,
+  deleteCategoryAdmin,
+  saveBannerAdmin,
+  saveCategoryAdmin,
+} from '../../lib/firestoreStore';
 import type { Banner, Category, VisualSettings } from '../../types/store';
 import { DynamicIcon } from '../store/DynamicIcon';
 import { MediaUploader } from './MediaUploader';
@@ -39,21 +46,15 @@ export function AdminCategories({
     if (!editing?.name?.trim()) return;
     setSaving(true);
     try {
-      const isUpdate = Boolean(editing.id);
-      const url = isUpdate ? `/api/admin/categories/${editing.id}` : '/api/admin/categories';
-      const res = await fetch(url, {
-        method: isUpdate ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveCategoryAdmin(
+        adminEmail,
+        {
           ...editing,
           slug: editing.slug?.trim() || slugify(editing.name),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar categoria');
+        },
+        editing.id
+      );
       toast('Categoria salva com sucesso!', 'success');
       setEditing(null);
       await onRefresh();
@@ -66,11 +67,8 @@ export function AdminCategories({
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/categories/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Erro ao excluir categoria');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await deleteCategoryAdmin(adminEmail, id);
       toast('Categoria removida.', 'success');
       await onRefresh();
     } catch (err: any) {
@@ -302,19 +300,9 @@ export function AdminBanners({
     if (!editing?.title?.trim()) return;
     setSaving(true);
     try {
-      const isUpdate = Boolean(editing.id);
-      const url = isUpdate ? `/api/admin/banners/${editing.id}` : '/api/admin/banners';
-      const res = await fetch(url, {
-        method: isUpdate ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(editing),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao salvar banner');
-      toast('Banner salvo no Supabase!', 'success');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await saveBannerAdmin(adminEmail, editing, editing.id);
+      toast('Banner salvo com sucesso!', 'success');
       setEditing(null);
       await onRefresh();
     } catch (err: any) {
@@ -326,11 +314,8 @@ export function AdminBanners({
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/banners/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Erro ao excluir banner');
+      const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+      await deleteBannerAdmin(adminEmail, id);
       toast('Banner excluído.', 'success');
       await onRefresh();
     } catch (err: any) {
@@ -436,14 +421,8 @@ export function AdminBanners({
                 <button
                   type="button"
                   onClick={async () => {
-                    await fetch(`/api/admin/banners/${b.id}`, {
-                      method: 'PUT',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${accessToken}`,
-                      },
-                      body: JSON.stringify({ ...b, is_active: !b.is_active }),
-                    });
+                    const adminEmail = auth.currentUser?.email || ALLOWED_ADMIN_EMAIL;
+                    await saveBannerAdmin(adminEmail, { ...b, is_active: !b.is_active }, b.id);
                     await onRefresh();
                   }}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold ${

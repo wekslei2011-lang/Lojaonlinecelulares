@@ -16,8 +16,10 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { signOut } from 'firebase/auth';
 import { useStore } from '../../context/StoreContext';
-import { getSupabaseBrowserClient } from '../../lib/supabase';
+import { auth } from '../../lib/firebase';
+import { fetchAdminBootstrap, publishVisualAdmin } from '../../lib/firestoreStore';
 import type {
   AuditLog,
   Banner,
@@ -77,11 +79,7 @@ export function AdminLayout({
   const loadAdminBootstrap = useCallback(async () => {
     try {
       setError('');
-      const res = await fetch('/api/admin/bootstrap', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao carregar dados do painel.');
+      const data = await fetchAdminBootstrap(adminEmail);
       setProducts(data.products || []);
       setCategories(data.categories || []);
       setBanners(data.banners || []);
@@ -93,19 +91,18 @@ export function AdminLayout({
       setGeneralSettings(data.generalSettings);
       setAuditLogs(data.auditLogs || []);
     } catch (err: any) {
-      setError(err.message || 'Erro de comunicação com o servidor.');
+      setError(err.message || 'Erro de comunicação com o banco de dados.');
     } finally {
       setLoading(false);
     }
-  }, [accessToken]);
+  }, [adminEmail]);
 
   useEffect(() => {
     loadAdminBootstrap();
   }, [loadAdminBootstrap]);
 
   const handleLogout = async () => {
-    const supabase = await getSupabaseBrowserClient();
-    await supabase?.auth.signOut();
+    await signOut(auth);
     onSignOut();
   };
 
@@ -125,15 +122,7 @@ export function AdminLayout({
     if (!draftVisual) return;
     try {
       const updated = { ...draftVisual, carousel_speed_ms: speedMs };
-      const res = await fetch('/api/admin/visual-settings/publish', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ visualSettings: updated }),
-      });
-      if (!res.ok) throw new Error('Erro ao atualizar velocidade');
+      await publishVisualAdmin(adminEmail, updated);
       toast('Velocidade do carrossel salva e publicada!', 'success');
       await Promise.all([loadAdminBootstrap(), reloadStore()]);
     } catch (err: any) {
@@ -254,11 +243,11 @@ export function AdminLayout({
           {loading ? (
             <div className="py-24 flex items-center justify-center gap-2 text-slate-500 text-sm">
               <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-              <span>Carregando painel administrativo do Supabase...</span>
+              <span>Carregando painel administrativo...</span>
             </div>
           ) : error ? (
             <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-700 space-y-2">
-              <p className="font-bold">Não foi possível carregar os dados do Supabase</p>
+              <p className="font-bold">Não foi possível carregar os dados do painel</p>
               <p>{error}</p>
             </div>
           ) : (

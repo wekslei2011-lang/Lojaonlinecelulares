@@ -9,6 +9,7 @@ import {
   DEFAULT_WHATSAPP_SETTINGS,
 } from '../data/defaultStoreData';
 import { getEffectivePrice, getRadiusValue, sanitizeMediaUrl } from '../lib/format';
+import { fetchPublicStoreBootstrap, trackPublicAnalyticsEvent } from '../lib/firestoreStore';
 import type {
   Banner,
   CartItem,
@@ -118,19 +119,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const reloadStore = useCallback(async () => {
     try {
-      const res = await fetch('/api/store/bootstrap');
-      if (res.ok) {
-        const data: StoreBootstrapResponse = await res.json();
-        setSupabaseConfigured(Boolean(data.configured));
-        if (Array.isArray(data.products) && data.products.length > 0) setProducts(data.products);
-        else if (data.configured) setProducts([]);
-        if (Array.isArray(data.categories)) setCategories(data.categories);
-        if (Array.isArray(data.banners)) setBanners(data.banners);
-        if (Array.isArray(data.reviews)) setReviews(data.reviews);
-        if (data.visualSettings) setVisualSettings(data.visualSettings);
-        if (data.whatsappSettings) setWhatsappSettings(data.whatsappSettings);
-        if (data.generalSettings) setGeneralSettings(data.generalSettings);
-      }
+      const data: StoreBootstrapResponse = await fetchPublicStoreBootstrap();
+      setSupabaseConfigured(Boolean(data.configured));
+      if (Array.isArray(data.products) && data.products.length > 0) setProducts(data.products);
+      else if (data.configured) setProducts([]);
+      if (Array.isArray(data.categories)) setCategories(data.categories);
+      if (Array.isArray(data.banners)) setBanners(data.banners);
+      if (Array.isArray(data.reviews)) setReviews(data.reviews);
+      if (data.visualSettings) setVisualSettings(data.visualSettings);
+      if (data.whatsappSettings) setWhatsappSettings(data.whatsappSettings);
+      if (data.generalSettings) setGeneralSettings(data.generalSettings);
     } catch (err) {
       console.error('Erro ao carregar dados da loja:', err);
     } finally {
@@ -199,11 +197,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const trackEvent = useCallback(
     (eventType: 'product_view' | 'whatsapp_click' | 'page_view', productId?: string, source = 'storefront') => {
-      fetch('/api/analytics/track', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event_type: eventType, product_id: productId || null, source }),
-      }).catch(() => {});
+      void trackPublicAnalyticsEvent(eventType, productId, source);
     },
     []
   );

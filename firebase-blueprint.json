@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "Categoria de produtos da loja virtual.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "image_url": { "type": "string", "maxLength": 400000 },
+        "icon_name": { "type": "string", "maxLength": 40 },
+        "accent_bg": { "type": "string", "maxLength": 20 },
+        "display_order": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "display_order", "is_active", "created_at", "updated_at"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produto do catálogo da loja.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "category_id": { "type": "string", "maxLength": 128 },
+        "category_name": { "type": "string", "maxLength": 80 },
+        "short_description": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 8000 },
+        "specs": { "type": "array" },
+        "images": { "type": "array" },
+        "original_price": { "type": "number" },
+        "promo_price": { "type": "number" },
+        "stock_quantity": { "type": "number" },
+        "in_stock": { "type": "boolean" },
+        "color_variations": { "type": "array" },
+        "model_variations": { "type": "array" },
+        "is_featured": { "type": "boolean" },
+        "is_published": { "type": "boolean" },
+        "promo_badge": { "type": "string", "maxLength": 40 },
+        "whatsapp_custom_number": { "type": "string", "maxLength": 20 },
+        "whatsapp_custom_message": { "type": "string", "maxLength": 800 },
+        "display_order": { "type": "number" },
+        "views_count": { "type": "number" },
+        "whatsapp_clicks_count": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "original_price", "stock_quantity", "in_stock", "is_published", "display_order", "created_at", "updated_at"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Banner promocional desktop e mobile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kicker": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "highlight_text": { "type": "string", "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "cta_text": { "type": "string", "maxLength": 60 },
+        "cta_link": { "type": "string", "maxLength": 300 },
+        "secondary_cta_text": { "type": "string", "maxLength": 60 },
+        "secondary_cta_link": { "type": "string", "maxLength": 300 },
+        "discount_badge": { "type": "string", "maxLength": 40 },
+        "desktop_image_url": { "type": "string", "maxLength": 400000 },
+        "mobile_image_url": { "type": "string", "maxLength": 400000 },
+        "background_color": { "type": "string", "maxLength": 20 },
+        "text_color": { "type": "string", "maxLength": 20 },
+        "button_color": { "type": "string", "maxLength": 20 },
+        "text_position": { "type": "string", "enum": ["left", "center", "right"] },
+        "display_order": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "placement": { "type": "string", "enum": ["hero", "mid_promo"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "display_order", "is_active", "placement", "created_at", "updated_at"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Avaliação de cliente sobre um produto.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "product_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "admin_reply": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "product_id", "customer_name", "rating", "comment", "status", "created_at", "updated_at"]
+    },
+    "StoreSetting": {
+      "title": "StoreSetting",
+      "description": "Configuração visual, WhatsApp, geral ou histórico.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "data": { "type": "object" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "data", "updated_at"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Evento de visualização ou clique no WhatsApp.",
+      "type": "object",
+      "properties": {
+        "event_type": { "type": "string", "enum": ["product_view", "whatsapp_click", "page_view"] },
+        "product_id": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "maxLength": 64 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["event_type", "product_id", "source", "created_at"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Registro de auditoria de ações administrativas.",
+      "type": "object",
+      "properties": {
+        "admin_email": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 60 },
+        "entity_type": { "type": "string", "maxLength": 60 },
+        "entity_id": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admin_email", "action", "entity_type", "entity_id", "created_at"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Categorias visíveis quando ativas; gerenciamento completo apenas para admin."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Produtos publicados visíveis publicamente; CRUD restrito ao admin."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Banners ativos visíveis publicamente; CRUD restrito ao admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Avaliações aprovadas públicas; envio público sempre pendente; moderação admin."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSetting" },
+      "description": "published_visual, whatsapp e general são públicos para leitura; draft_visual e visual_history restritos ao admin."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Criação pública validada de eventos; leitura e exclusão restritas ao admin."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Logs de auditoria acessíveis exclusivamente pelo admin autorizado."
+    }
+  }
+}
