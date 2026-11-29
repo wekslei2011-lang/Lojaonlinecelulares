@@ -249,16 +249,32 @@ async function startServer() {
   app.use(express.json({ limit: '8mb' }));
 
   // Configuração pública para o frontend conectar ao Supabase Auth (sem expor Service Role Key)
-  app.get('/api/public-config', (_req, res) => {
+  app.get('/api/public-config', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    let schemaReady = false;
+    if (supabaseAdmin) {
+      try {
+        const { error } = await supabaseAdmin.from('store_settings').select('id').limit(1);
+        schemaReady = !error;
+      } catch {
+        schemaReady = false;
+      }
+    }
+
     res.json({
       supabaseUrl: SUPABASE_URL,
       supabaseAnonKey: SUPABASE_ANON_KEY,
       backendConfigured: Boolean(supabaseAdmin),
+      schemaReady,
       allowedAdminEmail: ALLOWED_ADMIN_EMAIL,
     });
   });
 
   app.get('/api/health', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     let schemaReady = false;
     if (supabaseAdmin) {
       const { error } = await supabaseAdmin.from('store_settings').select('id').limit(1);
